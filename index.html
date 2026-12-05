@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Control de caducidades</title>
+<style>
+:root{color-scheme:light;--bg:#f4f6f1;--ink:#172b23;--muted:#52645a;--line:#dce4da;--accent:#205a43;--paper:#fff;--red:#952a32;--amber:#79520b}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}header{background:#143c30;color:#fff;padding:30px 0 0}.wrap{width:min(1120px,calc(100% - 32px));margin:auto}.eyebrow{font-size:.77rem;letter-spacing:.15em;text-transform:uppercase;color:#b9dfcd;font-weight:700}h1{font-size:clamp(2rem,6vw,3.8rem);letter-spacing:-.06em;line-height:1.04;margin:12px 0 9px}header p{margin:0 0 22px;color:#d4e8df}nav{display:flex;gap:6px;overflow:auto}button,input,select{font:inherit}nav button{white-space:nowrap;background:transparent;color:#e3f2ea;border:0;border-radius:8px 8px 0 0;padding:12px 15px}nav button[aria-current]{background:var(--bg);color:var(--ink)}main{padding:27px 0 45px}h2,h3{line-height:1.15;margin:0 0 15px;letter-spacing:-.025em}h2{font-size:1.63rem}h3{font-size:1.13rem}p{margin:0 0 14px}.muted,small{color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:13px;margin:0 0 19px}.card{background:var(--paper);border:1px solid var(--line);border-radius:15px;padding:17px;margin-bottom:16px}.grid .card{margin:0}.metric strong{display:block;font-size:2rem;color:var(--accent);line-height:1.2}.metric span{font-size:.9rem;color:var(--muted)}.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:15px}label{display:grid;gap:5px;font-weight:600}label small{font-weight:400}input,select{min-width:0;width:100%;padding:9px 10px;border:1px solid #aebfb3;border-radius:7px;background:white;color:var(--ink)}button{cursor:pointer;border:1px solid #adc1b4;background:#fff;color:var(--accent);border-radius:8px;padding:9px 13px;font-weight:650}button.primary{background:var(--accent);border-color:var(--accent);color:white}button:hover{filter:brightness(.94)}:focus-visible{outline:3px solid #b47517;outline-offset:2px}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;font-size:.93rem}th,td{padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}th{background:#edf3ee}td button{padding:3px 8px}.pill{display:inline-block;border-radius:20px;padding:2px 9px;background:#e6f0e9;color:#214e38;font-weight:650;font-size:.82rem}.late{background:#fae3e3;color:var(--red)}.soon{background:#fff1cf;color:var(--amber)}.missing{background:#e8edeb;color:#45574f}.notice{padding:9px 12px;border-radius:8px;background:#e4efe6;margin:0 0 15px}.notice:empty{display:none}.notice.error{background:#fae3e3;color:var(--red)}form{max-width:780px}.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}.calendar span{padding:4px 1px}.calendar button{padding:5px 0;min-width:0}.calendar button.has{background:#fff1cf;color:var(--amber)}.calendar button.today{outline:2px solid var(--accent);outline-offset:-2px}.calendar button[aria-pressed=true]{background:var(--accent);color:white}.bar{height:8px;background:#e1ebe4;border-radius:5px;min-width:100px}.bar i{display:block;height:100%;background:#43765c;border-radius:5px}.actions{display:flex;gap:8px;flex-wrap:wrap}.aside{margin-top:12px}@media(max-width:560px){.wrap{width:calc(100% - 22px)}.card{padding:12px}nav button{padding:10px}th,td{padding:8px}}
+</style>
+</head>
+<body>
+<header><div class="wrap"><div class="eyebrow">Reposición y almacén</div><h1>Control de caducidades</h1><p id="today"></p><nav aria-label="Secciones"></nav></div></header>
+<main class="wrap"><p id="notice" class="notice" role="status" aria-live="polite"></p><section id="screen"></section></main>
+<script>
+'use strict';
+const $ = selector => document.querySelector(selector);
+const safe = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
+const key = 'control-caducidades-v1';
+const empty = () => ({articles:[], stock:[], losses:[]});
+const options = {timeZone:'Europe/Madrid',year:'numeric',month:'2-digit',day:'2-digit'};
+const isoToday = () => {
+  const values = Object.fromEntries(new Intl.DateTimeFormat('es-ES', options).formatToParts().map(part => [part.type,part.value]));
+  return [values.year,values.month,values.day].join('-');
+};
+const utc = day => Date.parse(day + 'T00:00:00Z');
+const iso = date => date.toISOString().slice(0,10);
+const today = isoToday();
+const monthLabel = new Intl.DateTimeFormat('es-ES',{month:'long',year:'numeric',timeZone:'UTC'});
+const displayDate = day => /^\d{4}-\d{2}-\d{2}$/.test(day) ? day.split('-').reverse().join('/') : day || '—';
+const dayDiff = day => Math.round((utc(day)-utc(today))/86400000);
+const validDate = day => /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(utc(day)) && iso(new Date(utc(day))) === day;
+const sum = numbers => numbers.reduce((a,b) => a+(b ?? 0),0);
+const format = number => new Intl.NumberFormat('es-ES').format(number);
+const recent = (a,b) => b.recorded.localeCompare(a.recorded);
+const newId = () => typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : Date.now()+'-'+Math.random().toString(36).slice(2);
+let db = empty();
+let storageReady = true;
+try {
+  const raw = localStorage.getItem(key);
+  if (raw) db = readBackup(raw);
+} catch {
+  storageReady = false;
+}
+let section = 'panel';
+let edit = '';
+let query = '';
+let statusFilter = '';
+let movementType = 'stock';
+let reportYear = Number(today.slice(0,4));
+let calendarMonth = today.slice(0,7);
+let selectedDay = today;
+const sections = {panel:'Panel',record:'Registrar',history:'Historial',articles:'Artículos',reports:'Informes',calendar:'Calendario',data:'Datos'};
+const article = code => db.articles.find(item => item.code === code);
+const name = code => article(code)?.name || 'Código sin ficha';
+const units = row => row.boxes && !article(row.code)?.perBox ? null : row.boxes*(article(row.code)?.perBox || 0)+row.loose;
+const unitLabel = row => units(row) ?? 'Faltan uds/caja';
+const confirmed = row => validDate(row.expiry) && row.expiry <= today && units(row) > 0;
+const state = row => {
+  if (!row.expiry) return ['Sin fecha','missing'];
+  if (!validDate(row.expiry)) return ['Revisar fecha','missing'];
+  const days = dayDiff(row.expiry);
+  if (days < 0) return ['Caducado','late'];
+  if (days <= 7) return ['Alerta 7 días','soon'];
+  return ['OK',''];
+};
+function notice(message='', error=false) {
+  $('#notice').textContent = message;
+  $('#notice').classList.toggle('error',error);
+}
+function save(next) {
+  if (!storageReady) throw new Error('El almacenamiento está bloqueado o no se pudo leer. Tus registros anteriores se han conservado.');
+  localStorage.setItem(key,JSON.stringify(next));
+  db = next;
+}
+function table(headers, rows, message='No hay registros en esta vista.') {
+  if (!rows.length) return '<p class="muted">'+safe(message)+'</p>';
+  return '<div class="tablewrap"><table><thead><tr>'+headers.map(value=>'<th scope="col">'+safe(value)+'</th>').join('')+
+    '</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(value=>'<td>'+value+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+}
+const cells = values => values.map(safe);
+const card = (title, content) => '<section class="card"><h3>'+safe(title)+'</h3>'+content+'</section>';
+const metric = (label, value) => '<div class="card metric"><strong>'+safe(format(value))+'</strong><span>'+safe(label)+'</span></div>';
+const action = (label, data, cls='') => '<button type="button" class="'+cls+'" '+data+'>'+safe(label)+'</button>';
+function stockTable(rows, listing=false, loss=false) {
+  const headings = ['Código','Artículo','Cajas',...(loss?['Sueltas']:[]),'Unidades','Posición','Caducidad','Registro',loss?'Control':'Estado'];
+  return table(listing?[...headings,'Acciones']:headings,rows.map(row=>{
+    const [label, css] = loss ? (confirmed(row)?['Confirmado','']:['Pendiente','missing']) : state(row);
+    const values = cells([row.code,name(row.code),row.boxes,...(loss?[row.loose]:[]),unitLabel(row),row.position||'—',displayDate(row.expiry),displayDate(row.recorded)]);
+    values.push('<span class="pill '+css+'">'+label+'</span>');
+    if(listing) values.push(action('Editar','data-edit="'+safe(row.id)+'"'));
+    return values;
+  }));
+}
+function salesRows() {
+  const rows = new Map();
+  for (const [kind,list] of [['stock',db.stock],['losses',db.losses]]) {
+    for (const row of list) {
+      if (!rows.has(row.code)) rows.set(row.code,{code:row.code,stock:0,losses:0,incomplete:false});
+      const totals = rows.get(row.code);
+      const quantity = units(row);
+      totals[kind] += quantity ?? 0;
+      totals.incomplete ||= quantity === null;
+    }
+  }
+  return [...rows.values()].map(row=>({...row,estimated:Math.max(0,row.stock-row.losses)}));
+}
+function panel() {
+  const entries = db.stock.filter(row=>row.recorded===today);
+  const alerts = db.stock.filter(row=>state(row)[0]==='Alerta 7 días').sort((a,b)=>a.expiry.localeCompare(b.expiry));
+  const monthLosses = db.losses.filter(row=>confirmed(row)&&row.expiry.slice(0,7)===today.slice(0,7));
+  return '<h2>Panel de control</h2><div class="grid">'+metric('Registros de reposición hoy',entries.length)+
+    metric('Unidades repuestas hoy',sum(entries.map(units)))+metric('Alertas a 7 días',alerts.length)+
+    metric('Unidades caducadas este mes',sum(monthLosses.map(units)))+'</div><div class="actions aside">'+
+    action('Registrar reposición','data-go="record" data-kind="stock"','primary')+
+    action('Registrar caducados','data-go="record" data-kind="losses"')+'</div><br>'+
+    card('Próximas caducidades',stockTable(alerts.slice(0,15)))+
+    card('Ventas estimadas','<p><strong>'+format(sum(salesRows().map(row=>row.estimated)))+' uds.</strong></p><p class="muted">Reposición menos caducados registrados. Puede incluir existencias sin vender.</p>');
+}
+function field(label, key, value='', props='') {
+  return '<label>'+safe(label)+'<input name="'+key+'" value="'+safe(value)+'" '+props+'></label>';
+}
+function record() {
+  const loss = movementType==='losses';
+  const row = db[movementType].find(item=>item.id===edit) || {};
+  const codeOptions = db.articles.map(item=>'<option value="'+safe(item.code)+'">'+safe(item.name)+'</option>').join('');
+  return '<h2>'+(edit?'Editar movimiento':'Registrar movimiento')+'</h2><div class="toolbar">'+
+    action('Reposición','data-kind="stock"',loss?'':'primary')+
+    action('Caducados','data-kind="losses"',loss?'primary':'')+'</div><div class="card"><form id="movement"><div class="grid">'+
+    field('Código','code',row.code,'required list="codes" inputmode="numeric" maxlength="60"')+
+    '<datalist id="codes">'+codeOptions+'</datalist>'+
+    field('Cajas','boxes',row.boxes ?? (loss?0:''),'type="number" min="'+(loss?0:1)+'" step="1" required')+
+    (loss?field('Unidades sueltas','loose',row.loose??0,'type="number" min="0" step="1" required'):'')+
+    field('Fecha de caducidad','expiry',validDate(row.expiry)?row.expiry:'','type="date"')+
+    field('Posición (opcional)','position',row.position,'maxlength="100"')+
+    field('Fecha de registro','recorded',row.recorded||today,'type="date" required')+
+    '</div><p id="calculation" class="muted" aria-live="polite"></p><div class="actions"><button class="primary">Guardar '+(loss?'caducados':'reposición')+'</button>'+
+    (edit?action('Cancelar','data-go="history"')+action('Eliminar…','data-delete="movement"'):'')+'</div></form></div>';
+}
+function showCalculation() {
+  const form = $('#movement');
+  if (!form) return;
+  const code = form.elements.code.value.trim();
+  const result = $('#calculation');
+  if (!code) { result.textContent = 'Introduce el código para calcular unidades.'; return; }
+  const item = article(code);
+  const amount = units({code,boxes:Number(form.elements.boxes.value),loose:Number(form.elements.loose?.value ?? 0)});
+  result.textContent = (item?.name || 'Código sin ficha')+' · '+(amount===null?'Faltan unidades por caja':format(amount)+' unidades');
+}
+function history() {
+  return '<h2>Historial y búsqueda</h2><div class="toolbar">'+
+    action('Reposición','data-kind="stock"',movementType==='stock'?'primary':'')+
+    action('Caducados','data-kind="losses"',movementType==='losses'?'primary':'')+
+    field('Buscar por código, artículo o posición','search',query,'type="search" id="search"')+
+    '<label>Estado<select id="statusFilter">'+['','OK','Alerta 7 días','Caducado','Sin fecha','Revisar fecha','Confirmado','Pendiente']
+    .filter((_, index)=>index===0||(movementType==='stock'?index<6:index>=6))
+    .map(value=>'<option'+(value===statusFilter?' selected':'')+' value="'+value+'">'+(value||'Todos')+'</option>').join('')+
+    '</select></label></div><div class="card" id="results"></div>';
+}
+function showHistory() {
+  const needle = query.trim().toLocaleLowerCase('es');
+  const loss = movementType==='losses';
+  const filtered = db[movementType].filter(row=>
+    (!statusFilter || (loss?(confirmed(row)?'Confirmado':'Pendiente'):state(row)[0])===statusFilter) &&
+    [row.code,name(row.code),row.position].some(value=>value.toLocaleLowerCase('es').includes(needle))).sort(recent);
+  $('#results').innerHTML = '<p class="muted">'+filtered.length+' registros · '+format(sum(filtered.map(units)))+' unidades calculadas</p>'+
+    stockTable(filtered,true,loss);
+}
+function articles() {
+  const item = article(edit) || {};
+  return '<h2>Catálogo de artículos</h2><div class="card"><form id="article"><div class="grid">'+
+    field('Código','code',item.code,'required maxlength="60" inputmode="numeric"'+(edit?' readonly':''))+
+    field('Descripción','name',item.name,'required maxlength="150"')+
+    field('Unidades por caja','perBox',item.perBox,'type="number" min="1" step="1"')+
+    '</div><button class="primary">'+(edit?'Guardar cambios':'Añadir artículo')+'</button> '+
+    (edit?action('Cancelar','data-go="articles"'):'')+'</form></div>'+
+    card('Artículos registrados',table(['Código','Descripción','Uds./caja','Rep. hoy','Caducadas','Acciones'],db.articles.map(item=>[
+      ...cells([item.code,item.name,item.perBox ?? 'Pendiente',sum(db.stock.filter(row=>row.code===item.code&&row.recorded===today).map(units)),
+      sum(db.losses.filter(row=>row.code===item.code).map(units))]), action('Editar','data-edit="'+safe(item.code)+'"')
+    ])));
+}
+function reports() {
+  const past = db.losses.filter(confirmed);
+  const annual = past.filter(row=>Number(row.expiry.slice(0,4))===reportYear);
+  const months = Array.from({length:12},(_,i)=>new Date(Date.UTC(reportYear,i,1)));
+  const now = new Date(utc(today));
+  const rolling = Array.from({length:12},(_,i)=>new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-11+i,1)));
+  function totals(list) {
+    const values = list.map(day=>sum(past.filter(row=>row.expiry.slice(0,7)===iso(day).slice(0,7)).map(units)));
+    const maximum = Math.max(...values,1);
+    return table(['Mes','Unidades','Volumen'],list.map((day,i)=>[...cells([monthLabel.format(day),format(values[i])]),
+      '<div class="bar" aria-hidden="true"><i style="width:'+100*values[i]/maximum+'%"></i></div>']));
+  }
+  const top = new Map();
+  for (const row of annual) top.set(row.code,(top.get(row.code)||0)+units(row));
+  return '<h2>Informes</h2><div class="toolbar">'+field('Año','year',reportYear,'id="reportYear" type="number" min="1900" max="9998"')+'</div>'+
+    '<div class="grid">'+metric('Unidades confirmadas del año',sum(annual.map(units)))+
+    metric('Registros de caducados pendientes',db.losses.length-past.length)+'</div>'+
+    card('Caducidad anual por mes',totals(months))+
+    card('10 artículos con más unidades caducadas',table(['Código','Artículo','Unidades'],[...top].sort((a,b)=>b[1]-a[1]).slice(0,10).map(([code,n])=>cells([code,name(code),n]))))+
+    card('Fechas exactas del año',stockTable([...annual].sort((a,b)=>a.expiry.localeCompare(b.expiry)),false,true))+
+    card('Caducidad en los últimos 12 meses',totals(rolling))+
+    card('Ventas estimadas por artículo','<p class="muted">Reposición menos caducados registrados. Puede incluir existencias sin vender.</p>'+
+      table(['Código','Artículo','Repuestas','Caducadas','Ventas est.','Revisión'],salesRows().map(row=>cells([row.code,name(row.code),
+        row.stock,row.losses,row.estimated,row.incomplete?'Faltan uds/caja':row.losses>row.stock?'Caducadas superan repuestas':'Estimación']))));
+}
+function calendar() {
+  const first = new Date(utc(calendarMonth+'-01'));
+  const [year,month] = calendarMonth.split('-').map(Number);
+  const count = new Date(Date.UTC(year,month,0)).getUTCDate();
+  const offset = (first.getUTCDay()+6)%7;
+  const marked = new Set(db.stock.map(row=>row.expiry));
+  const days = Array.from({length:count},(_,i)=>{
+    const day = calendarMonth+'-'+String(i+1).padStart(2,'0');
+    return '<button aria-label="'+displayDate(day)+'" aria-pressed="'+(day===selectedDay)+'" data-day="'+day+'" class="'+
+      (marked.has(day)?'has ':'')+(day===today?'today':'')+'">'+(i+1)+'</button>';
+  }).join('');
+  return '<h2>Calendario de caducidades</h2><div class="card"><div class="toolbar">'+field('Mes','month',calendarMonth,'type="month" id="month"')+
+    '<strong>'+safe(monthLabel.format(first))+'</strong></div><div class="calendar">'+
+    ['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map(day=>'<span>'+day+'</span>').join('')+
+    '<span></span>'.repeat(offset)+days+'</div></div>'+
+    card('Caducidades del '+displayDate(selectedDay),stockTable(db.stock.filter(row=>row.expiry===selectedDay)));
+}
+function dataPage() {
+  return '<h2>Datos y copias</h2><div class="card"><p>Tus registros se guardan en este navegador. Para llevarlos a otro dispositivo, descarga una copia y ábrela allí.</p>'+
+    '<div class="actions">'+action('Descargar copia JSON','data-backup','primary')+'</div><div class="aside">'+
+    '<label>Restaurar copia JSON (sustituye los datos locales)<input id="backup" type="file" accept=".json,application/json"></label></div></div>'+
+    '<div class="card"><h3>Importar desde Google Sheets</h3><p>En cada pestaña de tu hoja, ve a Archivo → Descargar → Valores separados por comas (.csv). Importa primero ARTÍCULOS y después los movimientos.</p>'+
+    '<p class="muted">La importación añade movimientos y actualiza fichas por código. Si vuelves a importar un CSV con los mismos registros, se conservan las repeticiones originales sin añadir duplicados.</p>'+
+    '<div class="grid">'+[['articles','ARTÍCULOS'],['stock','HISTORIAL'],['losses','REGISTRAR CADUCADOS']].map(([kind,label])=>
+      '<label>'+label+'<input type="file" accept=".csv,text/csv" data-import="'+kind+'"></label>').join('')+'</div></div>';
+}
+function render() {
+  $('nav').innerHTML = Object.entries(sections).map(([id,label])=>
+    action(label,'data-go="'+id+'"'+(section===id?' aria-current="page"':''))
+  ).join('');
+  const views = {panel,record,history,articles,reports,calendar,data:dataPage};
+  $('#screen').innerHTML = views[section]();
+  if (section==='record') showCalculation();
+  if (section==='history') showHistory();
+}
+function readBackup(text) {
+  const data = JSON.parse(text);
+  const textField = value => typeof value==='string';
+  const count = value => Number.isSafeInteger(value)&&value>=0;
+  if (!data || !Array.isArray(data.articles) || !Array.isArray(data.stock) || !Array.isArray(data.losses) ||
+    !data.articles.every(row=>row&&textField(row.code)&&row.code.trim()&&textField(row.name)&&row.name.trim()&&(row.perBox===null||count(row.perBox)&&row.perBox>0)) ||
+    new Set(data.articles.map(row=>row.code)).size!==data.articles.length) throw new Error('La copia JSON no tiene un formato válido.');
+  for (const kind of ['stock','losses']) {
+    const list = data[kind];
+    if (!list.every(row=>row&&textField(row.id)&&row.id&&textField(row.code)&&row.code.trim()&&count(row.boxes)&&count(row.loose)&&
+      textField(row.position)&&textField(row.expiry)&&validDate(row.recorded)) ||
+      new Set(list.map(row=>row.id)).size!==list.length) throw new Error('La copia JSON contiene movimientos inválidos.');
+  }
+  return {articles:data.articles,stock:data.stock,losses:data.losses};
+}
+function parseCSV(input) {
+  const text = input.replace(/^\uFEFF/,'');
+  const delimiter = text.split(/\r?\n/,1)[0].includes(',')?',':';';
+  const rows = [];
+  let row=[],value='',quoted=false;
+  for(let i=0;i<text.length;i++) {
+    const char=text[i];
+    if (quoted) {
+      if (char==='"' && text[i+1]==='"') { value+='"'; i++; }
+      else if(char==='"') quoted=false;
+      else value+=char;
+    } else if (char==='"' && !value) quoted=true;
+    else if (char===delimiter) { row.push(value); value=''; }
+    else if (char==='\n'||char==='\r') {
+      if(char==='\r'&&text[i+1]==='\n') i++;
+      row.push(value); rows.push(row); row=[]; value='';
+    } else value+=char;
+  }
+  if(quoted) throw new Error('El CSV tiene un campo entre comillas sin cerrar.');
+  if(row.length||value) rows.push([...row,value]);
+  return rows;
+}
+function csvDate(value='') {
+  const text = value.trim();
+  if (!text || /^sin fecha$/i.test(text)) return '';
+  const numeric = /^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})(?:\s.*)?$/.exec(text);
+  if(numeric) return numeric[3]+'-'+numeric[2].padStart(2,'0')+'-'+numeric[1].padStart(2,'0');
+  if(/^\d{4}-\d{2}-\d{2}(?:$|[ T])/.test(text)) return text.slice(0,10);
+  return text;
+}
+function importCSV(text,kind) {
+  const [header,...rows] = parseCSV(text);
+  const clean = value => (value||'').trim();
+  const title = value => clean(value).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
+  if (!header || !title(header[0]).startsWith('CODIGO') ||
+    !(kind==='articles'?title(header[1]).startsWith('DESCRIPCION'):kind==='stock'?title(header[1])==='CAJAS'&&title(header[6])==='REGISTRO':
+    title(header[2])==='CAJAS'&&title(header[3]).startsWith('UNIDADES'))) throw new Error('El CSV no corresponde a la pestaña elegida.');
+  const count = value => {
+    const number = Number(clean(value));
+    return Number.isSafeInteger(number)&&number>=0?number:null;
+  };
+  if(kind==='articles') {
+    const items=new Map(db.articles.map(row=>[row.code,row]));
+    let added=0, skipped=0;
+    for(const row of rows) {
+      const code=clean(row[0]), description=clean(row[1]), perBox=count(row[2]);
+      if(!code) continue;
+      if(!description || perBox===null) { skipped++; continue; }
+      items.set(code,{code,name:description,perBox:perBox||null});
+      added++;
+    }
+    save({...db,articles:[...items.values()]});
+    return added+' fichas importadas o actualizadas · '+skipped+' filas inválidas omitidas.';
+  }
+  const existing = new Map();
+  const signature = row => JSON.stringify([row.code,row.boxes,row.loose,row.position,row.expiry,row.recorded]);
+  for(const row of db[kind]) {
+    const id=signature(row);
+    existing.set(id,(existing.get(id)||0)+1);
+  }
+  const imported=[];
+  let skipped=0, duplicates=0;
+  for(const row of rows) {
+    const code=clean(row[0]);
+    if(!code) continue;
+    const loss=kind==='losses';
+    const boxes=count(row[loss?2:1]), loose=loss?count(row[3]):0;
+    const recorded=csvDate(row[loss?7:6]);
+    if(boxes===null||loose===null||!validDate(recorded)) { skipped++; continue; }
+    const item={id:newId(),code,boxes,loose,position:clean(row[loss?6:4]),expiry:csvDate(row[5]),recorded};
+    const id=signature(item);
+    const known=existing.get(id)||0;
+    if(known) { existing.set(id,known-1); duplicates++; }
+    else imported.push(item);
+  }
+  save({...db,[kind]:[...db[kind],...imported]});
+  return imported.length+' movimientos importados · '+duplicates+' ya existentes · '+skipped+' filas inválidas omitidas.';
+}
+document.addEventListener('click',event=>{
+  const button=event.target.closest('button');
+  if(!button) return;
+  const d=button.dataset;
+  if(d.go||d.kind||d.edit||d.day) {
+    notice();
+    if(d.go) { section=d.go; edit=''; }
+    if(d.kind) { movementType=d.kind; edit=''; statusFilter=''; }
+    if(d.edit) { edit=d.edit; if(section==='history') section='record'; }
+    if(d.day) selectedDay=d.day;
+    render();
+  }
+  if(d.delete && confirm('¿Eliminar este movimiento?')) {
+    try {
+      save({...db,[movementType]:db[movementType].filter(row=>row.id!==edit)});
+      edit=''; section='history'; render(); notice('Movimiento eliminado.');
+    } catch (error) { notice(error.message,true); }
+  }
+  if('backup' in d) {
+    const url=URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:'application/json'}));
+    const link=document.createElement('a');
+    link.href=url; link.download='caducidades-'+today+'.json'; link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+});
+document.addEventListener('input',event=>{
+  if(event.target.form?.id==='movement') showCalculation();
+  if(event.target.id==='search') { query=event.target.value; showHistory(); }
+});
+document.addEventListener('change',async event=>{
+  const input=event.target;
+  if(input.id==='statusFilter') { statusFilter=input.value;showHistory(); }
+  if(input.id==='reportYear'&&input.checkValidity()&&input.value) {reportYear=Number(input.value);render();}
+  if(input.id==='month'&&input.value && validDate(input.value+'-01')) {
+    calendarMonth=input.value;selectedDay=calendarMonth+'-01';render();
+  }
+  const file=input.files?.[0];
+  if(!file) return;
+  try {
+    if(input.id==='backup') {
+      const next=readBackup(await file.text());
+      if(confirm('¿Sustituir todos los datos de este navegador por los de esta copia?')) {
+        save(next); notice('Copia restaurada.');
+      }
+    }
+    if(input.dataset.import) notice(importCSV(await file.text(),input.dataset.import));
+  } catch(error) { notice(error.message,true); }
+  input.value='';
+});
+document.addEventListener('submit',event=>{
+  event.preventDefault();
+  const data=Object.fromEntries(new FormData(event.target));
+  try {
+    const code=data.code.trim();
+    if(!code) throw new Error('Introduce un código.');
+    if(event.target.id==='article') {
+      const description=data.name.trim();
+      const perBox=data.perBox?Number(data.perBox):null;
+      if(!description||perBox!==null&&(!Number.isSafeInteger(perBox)||perBox<1)) throw new Error('Revisa la descripción y las unidades por caja.');
+      if(!edit&&article(code)) throw new Error('Este código ya existe. Pulsa Editar en su ficha.');
+      const item={code,name:description,perBox};
+      save({...db,articles:edit?db.articles.map(row=>row.code===edit?item:row):[...db.articles,item]});
+      edit=''; render(); notice('Artículo guardado.');
+    }
+    if(event.target.id==='movement') {
+      const existing=db[movementType].find(row=>row.id===edit);
+      const expiry=data.expiry||(existing&&!validDate(existing.expiry)?existing.expiry:'');
+      const row={id:edit||newId(),code,boxes:Number(data.boxes),loose:Number(data.loose??0),position:data.position.trim(),expiry,recorded:data.recorded};
+      if(!Number.isSafeInteger(row.boxes)||!Number.isSafeInteger(row.loose)||row.boxes<0||row.loose<0||row.boxes+row.loose<1||!validDate(row.recorded))
+        throw new Error('Revisa las cantidades y la fecha de registro.');
+      const list=db[movementType];
+      save({...db,[movementType]:edit?list.map(item=>item.id===edit?row:item):[...list,row]});
+      if(edit) section='history';
+      edit='';render(); notice('Guardado · '+row.code+' · '+unitLabel(row)+(units(row)===null?'':' uds.'));
+      $('#movement [name=code]')?.focus();
+    }
+  } catch(error) { notice(error.message,true); }
+});
+$('#today').textContent = new Intl.DateTimeFormat('es-ES',{dateStyle:'full',timeZone:'UTC'}).format(new Date(utc(today)));
+render();
+if(!storageReady) notice('No se pudo leer el almacenamiento de este navegador. Revisa los permisos antes de registrar datos.',true);
+</script>
+</body>
+</html>
