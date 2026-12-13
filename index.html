@@ -68,6 +68,7 @@ let query = '';
 let statusFilter = '';
 let movementType = 'stock';
 let reportYear = Number(today.slice(0,4));
+let rankingYear = '';
 let calendarMonth = today.slice(0,7);
 let selectedDay = today;
 const sections = {panel:'Panel',record:'Registrar',history:'Historial',articles:'Artículos',reports:'Informes',expiryRanking:'Unidades que caducan más',calendar:'Calendario',data:'Datos'};
@@ -262,11 +263,19 @@ function rankExpiredUnits(rows) {
   return [...totals].sort((a,b)=>b[1]-a[1]);
 }
 function expiryRanking() {
-  const ranking = rankExpiredUnits(db.losses.filter(confirmed));
+  const expired = db.losses.filter(confirmed);
+  const years = [...new Set([today.slice(0,4),...expired.map(row=>row.expiry.slice(0,4))])].sort().reverse();
+  if (rankingYear && !years.includes(rankingYear)) rankingYear = '';
+  const rows = rankingYear ? expired.filter(row=>row.expiry.slice(0,4)===rankingYear) : expired;
+  const ranking = rankExpiredUnits(rows);
+  const yearOptions = years.map(year=>'<option value="'+safe(year)+'"'+
+    (year===rankingYear?' selected':'')+'>'+safe(year)+'</option>').join('');
   return '<h2>Unidades que caducan más</h2><section class="card">'+
-    '<p class="muted">Total de unidades caducadas confirmadas por artículo en todo el historial.</p>'+
+    '<div class="toolbar"><label>Periodo<select id="rankingYear">'+
+    '<option value="">Todo el historial</option>'+yearOptions+'</select></label></div>'+
+    '<p class="muted">Unidades caducadas confirmadas por artículo, según su fecha de caducidad.</p>'+
     table(['Puesto','Código','Artículo','Unidades caducadas'],ranking.map(([code,total],index)=>
-      cells([index+1,code,name(code),format(total)])), 'Todavía no hay unidades caducadas confirmadas.')+
+      cells([index+1,code,name(code),format(total)])), 'No hay unidades caducadas confirmadas en este periodo.')+
     '</section>';
 }
 function reports() {
@@ -486,6 +495,11 @@ document.addEventListener('keydown',event=>{
 document.addEventListener('change',async event=>{
   const input=event.target;
   if(input.id==='statusFilter') { statusFilter=input.value;showHistory(); }
+  if(input.id==='rankingYear') {
+    rankingYear=input.value;
+    $('#screen').innerHTML=expiryRanking();
+    $('#rankingYear').focus();
+  }
   if(input.id==='reportYear'&&input.checkValidity()&&input.value) {reportYear=Number(input.value);render();}
   if(input.id==='month'&&input.value && validDate(input.value+'-01')) {
     calendarMonth=input.value;selectedDay=calendarMonth+'-01';render();
