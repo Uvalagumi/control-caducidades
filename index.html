@@ -70,7 +70,7 @@ let movementType = 'stock';
 let reportYear = Number(today.slice(0,4));
 let calendarMonth = today.slice(0,7);
 let selectedDay = today;
-const sections = {panel:'Panel',record:'Registrar',history:'Historial',articles:'Artículos',reports:'Informes',calendar:'Calendario',data:'Datos'};
+const sections = {panel:'Panel',record:'Registrar',history:'Historial',articles:'Artículos',reports:'Informes',expiryRanking:'Unidades que caducan más',calendar:'Calendario',data:'Datos'};
 const article = code => db.articles.find(item => item.code === code);
 const name = code => article(code)?.name || 'Código sin ficha';
 const units = row => row.boxes && !article(row.code)?.perBox ? null : row.boxes*(article(row.code)?.perBox || 0)+row.loose;
@@ -254,6 +254,21 @@ function movementChart(groups) {
       '</div><div class="chart-values">'+values.map(format).join(' / ')+'</div></div></div>';
   }).join('')+'</div>';
 }
+function rankExpiredUnits(rows) {
+  const totals = new Map();
+  for (const row of rows) {
+    totals.set(row.code,(totals.get(row.code) || 0)+units(row));
+  }
+  return [...totals].sort((a,b)=>b[1]-a[1]);
+}
+function expiryRanking() {
+  const ranking = rankExpiredUnits(db.losses.filter(confirmed));
+  return '<h2>Unidades que caducan más</h2><section class="card">'+
+    '<p class="muted">Total de unidades caducadas confirmadas por artículo en todo el historial.</p>'+
+    table(['Puesto','Código','Artículo','Unidades caducadas'],ranking.map(([code,total],index)=>
+      cells([index+1,code,name(code),format(total)])), 'Todavía no hay unidades caducadas confirmadas.')+
+    '</section>';
+}
 function reports() {
   const past = db.losses.filter(confirmed);
   const annual = past.filter(row=>Number(row.expiry.slice(0,4))===reportYear);
@@ -275,8 +290,6 @@ function reports() {
     return table(['Mes','Unidades','Volumen'],list.map((day,i)=>[...cells([monthLabel.format(day),format(values[i])]),
       '<div class="bar" aria-hidden="true"><i style="width:'+100*values[i]/maximum+'%"></i></div>']));
   }
-  const top = new Map();
-  for (const row of annual) top.set(row.code,(top.get(row.code)||0)+units(row));
   return '<h2>Informes</h2><div class="toolbar">'+field('Año','year',reportYear,'id="reportYear" type="number" min="1900" max="9998"')+'</div>'+
     '<div class="grid">'+metric('Unidades confirmadas del año',sum(annual.map(units)))+
     metric('Registros de caducados pendientes',db.losses.length-past.length)+'</div>'+
@@ -284,7 +297,7 @@ function reports() {
       movementChart(monthlyChart)+'<p class="chart-note">Estimación mensual por artículo: unidades repuestas menos caducadas, con mínimo de 0. Puede incluir existencias sin vender.</p>')+
     card('Años con más ventas estimadas o más caducados',
       movementChart(peakYears)+'<p class="chart-note">Se muestra el año con el máximo de cada serie, incluidos los empates. Los totales son la suma de los meses.</p>')+
-    card('10 artículos con más unidades caducadas',table(['Código','Artículo','Unidades'],[...top].sort((a,b)=>b[1]-a[1]).slice(0,10).map(([code,n])=>cells([code,name(code),n]))))+
+    card('10 artículos con más unidades caducadas',table(['Código','Artículo','Unidades'],rankExpiredUnits(annual).slice(0,10).map(([code,n])=>cells([code,name(code),n]))))+
     card('Fechas exactas del año',stockTable([...annual].sort((a,b)=>a.expiry.localeCompare(b.expiry)),false,true))+
     card('Caducidad en los últimos 12 meses',totals(rolling))+
     card('Ventas estimadas por artículo','<p class="muted">Reposición menos caducados registrados. Puede incluir existencias sin vender.</p>'+
@@ -325,7 +338,7 @@ function render() {
   $('nav').innerHTML = Object.entries(sections).map(([id,label])=>
     action(label,'data-go="'+id+'"'+(section===id?' aria-current="page"':''))
   ).join('');
-  const views = {panel,record,history,articles,reports,calendar,data:dataPage};
+  const views = {panel,record,history,articles,reports,expiryRanking,calendar,data:dataPage};
   $('#screen').innerHTML = views[section]();
   if (section==='record') showCalculation();
   if (section==='history') showHistory();
