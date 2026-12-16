@@ -225,6 +225,18 @@ summary { color: var(--accent); cursor: pointer; font-weight: 700; }
   th, td { padding: 8px; }
 }
 @media (prefers-reduced-motion: reduce) { #calculation.saved { animation: none; } }
+@media print {
+  @page { size: landscape; margin: 12mm; }
+  body { background: white; font-size: 10pt; }
+  header, #today, .brand p { color: black; background: white; }
+  .brand { min-height: 0; padding: 5px 0; }
+  nav, button, #notice, .brand-mark { display: none; }
+  .wrap { width: 100%; }
+  .card { padding: 10px; box-shadow: none; }
+  .tablewrap { overflow: visible; }
+  th, td { padding: 4px; white-space: normal; font-size: 9pt; }
+  tr { break-inside: avoid; }
+}
 </style>
 </head>
 <body>
@@ -302,7 +314,7 @@ try {
 }
 let calendarMonth = today.slice(0,7);
 let selectedDay = today;
-const sections = {panel:'Panel',purchases:'Qué comprar',record:'Registrar',history:'Historial',articles:'Artículos',reports:'Informes',expiryRanking:'Unidades que caducan más',calendar:'Calendario',data:'Datos'};
+const sections = {panel:'Panel',purchases:'Qué comprar',record:'Registrar',history:'Historial',articles:'Artículos',reports:'Informes',impact:'Impacto económico',expiryRanking:'Unidades que caducan más',calendar:'Calendario',data:'Datos'};
 const article = code => db.articles.find(item => item.code === code);
 const name = code => article(code)?.name || 'Código sin ficha';
 const units = row => row.boxes && !article(row.code)?.perBox ? null : row.boxes*(article(row.code)?.perBox || 0)+row.loose;
@@ -436,10 +448,12 @@ function articles() {
     field('Código','code',item.code,'required maxlength="60" inputmode="numeric"'+(edit?' readonly':''))+
     field('Descripción','name',item.name,'required maxlength="150"')+
     field('Unidades por caja','perBox',item.perBox,'type="number" min="1" step="1"')+
+    field('Coste de compra por unidad (€)','cost',item.costCents==null?'':(item.costCents/100).toFixed(2),
+      'type="number" step="0.01" min="0" max="999999" placeholder="Pendiente"')+
     '</div><button class="primary">'+(edit?'Guardar cambios':'Añadir artículo')+'</button> '+
     (edit?action('Cancelar','data-go="articles"'):'')+'</form></div>'+
-    card('Artículos registrados',table(['Código','Descripción','Uds./caja','Rep. hoy','Caducadas','Acciones'],db.articles.map(item=>[
-      ...cells([item.code,item.name,item.perBox ?? 'Pendiente',sum(db.stock.filter(row=>row.code===item.code&&row.recorded===today).map(units)),
+    card('Artículos registrados',table(['Código','Descripción','Uds./caja','Coste unitario','Rep. hoy','Caducadas','Acciones'],db.articles.map(item=>[
+      ...cells([item.code,item.name,item.perBox ?? 'Pendiente',item.costCents==null?'—':euros(item.costCents),sum(db.stock.filter(row=>row.code===item.code&&row.recorded===today).map(units)),
       sum(db.losses.filter(row=>row.code===item.code).map(units))]), action('Editar','data-edit="'+safe(item.code)+'"')
     ])));
 }
@@ -509,6 +523,72 @@ function expiryRanking() {
       cells([index+1,code,name(code),format(total)])), 'No hay unidades caducadas confirmadas en este periodo.')+
     '</section>';
 }
+let impactMonth = today.slice(0,7);
+const euros = cents => (cents/100).toLocaleString('es-ES',{style:'currency',currency:'EUR'});
+
+function lossSummary(month,limit) {
+  const totals = new Map();
+  let unresolved = 0;
+  let movements = 0;
+  for (const [kind,list] of [['stock',db.stock],['loss',db.losses]]) {
+    for (const row of list) {
+      const date = kind==='stock' ? row.recorded : row.expiry;
+      if (!validDate(date)||date.slice(0,7)!==month||Number(date.slice(8))>limit||date>today) continue;
+      movements++;
+      const amount = units(row);
+      if (amount===null) { unresolved++; continue; }
+      if (!totals.has(row.code)) totals.set(row.code,{code:row.code,stock:0,loss:0});
+      totals.get(row.code)[kind]+=amount;
+    }
+  }
+  const rows = [...totals.values()].map(row=>{
+    const cost = article(row.code)?.costCents;
+    return {...row,value:row.loss===0 ? 0 : cost==null ? null : row.loss*cost};
+  }).sort((a,b)=>b.value-a.value||b.loss-a.loss);
+  const stock = sum(rows.map(row=>row.stock));
+  const losses = sum(rows.map(row=>row.loss));
+  const unpriced = sum(rows.filter(row=>row.value===null).map(row=>row.loss));
+  return {rows,stock,losses,unpriced,unresolved,movements,value:sum(rows.map(row=>row.value))};
+}
+
+function impact() {
+  const start = new Date(utc(impactMonth+'-01'));
+  const previous = new Date(start);
+  previous.setUTCMonth(previous.getUTCMonth()-1);
+  const priorMonth = iso(previous).slice(0,7);
+  const cutoff = impactMonth===today.slice(0,7) ? Number(today.slice(8)) : 31;
+  const current = lossSummary(impactMonth,cutoff);
+  const prior = lossSummary(priorMonth,cutoff);
+  const ratio = row => row.stock && !row.unresolved ?
+    (100*row.losses/row.stock).toLocaleString('es-ES',{maximumFractionDigits:2})+' %' : '—';
+  const value = row => !row.movements || (row.unpriced && row.unpriced===row.losses) ||
+    (row.unresolved && !row.losses) ? '—' : euros(row.value);
+  const comparable = [current,prior].every(row=>row.stock && !row.unpriced && !row.unresolved);
+  const diff = current.value-prior.value;
+  const change = comparable ? (diff===0 ? 'Sin variación en el coste registrado.' :
+    euros(Math.abs(diff))+(diff<0?' menos':' más')+' en caducidades frente al mes anterior.') :
+    'La comparación en euros requiere reposiciones y costes completos en ambos periodos.';
+  const summary = (month,row)=>cells([monthLabel.format(new Date(utc(month+'-01'))),
+    row.movements?format(row.stock):'—',row.movements?format(row.losses):'—',ratio(row),value(row),
+    format(row.unpriced),format(row.unresolved)]);
+  const missed = db.losses.filter(row=>!validDate(row.expiry)).length;
+  return '<h2>Impacto económico</h2><div class="toolbar">'+
+    field('Mes del informe','impactMonth',impactMonth,'id="impactMonth" type="month" min="2000-02" max="'+today.slice(0,7)+'" required')+
+    action('Imprimir o guardar PDF','data-print-impact','primary')+'</div>'+
+    card('Coste de las caducidades','<p><strong>'+safe(change)+'</strong></p>'+
+      table(['Periodo','Repuestas','Caducadas','Caducadas / repuestas','Coste valorado','Uds. sin coste','Registros sin conversión'],
+        [summary(impactMonth,current),summary(priorMonth,prior)])+
+      '<p class="muted aside">'+(cutoff<31?'Ambos meses hasta el día '+cutoff+' o el último disponible. ':'')+
+      'Se aplica el coste unitario actual de Artículos a ambos periodos. Las cantidades sin precio o conversión quedan fuera del importe. '+
+      'La variación puede deberse al volumen, la temporada o la cobertura del registro.</p>'+
+      (missed?'<p>Caducidades sin fecha válida en el historial completo: '+format(missed)+'.</p>':''))+
+    card('Productos con pérdidas · '+monthLabel.format(start),
+      table(['Producto','Código','Caducadas','Coste por unidad','Pérdida valorada'],current.rows.filter(row=>row.loss).map(row=>
+        cells([name(row.code),row.code,format(row.loss),row.value===null?'Falta coste':euros(article(row.code).costCents),
+          row.value===null?'—':euros(row.value)])),'Sin caducidades cuantificables en este periodo.')+
+      '<p class="muted aside">Las caducidades se agrupan por fecha de vencimiento y las reposiciones por fecha de registro. Pueden corresponder a lotes distintos.</p>');
+}
+
 function reports() {
   const past = db.losses.filter(confirmed);
   const annual = past.filter(row=>Number(row.expiry.slice(0,4))===reportYear);
@@ -742,7 +822,7 @@ function render() {
   $('nav').innerHTML = Object.entries(sections).map(([id,label])=>
     action(label,'data-go="'+id+'"'+(section===id?' aria-current="page"':''))
   ).join('');
-  const views = {panel,record,history,articles,reports,expiryRanking,purchases,calendar,data:dataPage};
+  const views = {panel,record,history,articles,reports,impact,expiryRanking,purchases,calendar,data:dataPage};
   $('#screen').innerHTML = views[section]();
   if (section==='record') showCalculation();
   if (section==='history') showHistory();
@@ -752,7 +832,7 @@ function readBackup(text) {
   const textField = value => typeof value==='string';
   const count = value => Number.isSafeInteger(value)&&value>=0;
   if (!data || !Array.isArray(data.articles) || !Array.isArray(data.stock) || !Array.isArray(data.losses) ||
-    !data.articles.every(row=>row&&textField(row.code)&&row.code.trim()&&textField(row.name)&&row.name.trim()&&(row.perBox===null||count(row.perBox)&&row.perBox>0)) ||
+    !data.articles.every(row=>row&&textField(row.code)&&row.code.trim()&&textField(row.name)&&row.name.trim()&&(row.costCents==null||count(row.costCents)&&row.costCents<=99999900)&&(row.perBox===null||count(row.perBox)&&row.perBox>0)) ||
     new Set(data.articles.map(row=>row.code)).size!==data.articles.length) throw new Error('La copia JSON no tiene un formato válido.');
   for (const kind of ['stock','losses']) {
     const list = data[kind];
@@ -810,7 +890,7 @@ function importCSV(text,kind) {
       const code=clean(row[0]), description=clean(row[1]), perBox=count(row[2]);
       if(!code) continue;
       if(!description || perBox===null) { skipped++; continue; }
-      items.set(code,{code,name:description,perBox:perBox||null});
+      items.set(code,{...items.get(code),code,name:description,perBox:perBox||null});
       added++;
     }
     save({...db,articles:[...items.values()]});
@@ -844,6 +924,7 @@ document.addEventListener('click',event=>{
   const button=event.target.closest('button');
   if(!button) return;
   const d=button.dataset;
+  if ('printImpact' in d) { window.print(); return; }
   if('summer' in d) {
     const reduction = Number(d.summer);
     if (!summerOptions.includes(reduction) || reduction===summerReduction) return;
@@ -903,6 +984,10 @@ document.addEventListener('keydown',event=>{
 });
 document.addEventListener('change',async event=>{
   const input=event.target;
+  if(input.id==='impactMonth' && input.checkValidity() && validDate(input.value+'-01')) {
+    impactMonth=input.value;
+    render();
+  }
   if(input.id==='purchaseDays' && input.checkValidity()) {
     purchaseDays=Number(input.value);
     updatePurchaseList();
@@ -950,7 +1035,10 @@ document.addEventListener('submit',event=>{
       const perBox=data.perBox?Number(data.perBox):null;
       if(!description||perBox!==null&&(!Number.isSafeInteger(perBox)||perBox<1)) throw new Error('Revisa la descripción y las unidades por caja.');
       if(!edit&&article(code)) throw new Error('Este código ya existe. Pulsa Editar en su ficha.');
-      const item={code,name:description,perBox};
+      const costCents=data.cost ? Math.round(Number(data.cost)*100) : null;
+      if (costCents!==null && (!Number.isSafeInteger(costCents)||costCents<0||costCents>99999900))
+        throw new Error('Revisa el coste unitario.');
+      const item={code,name:description,perBox,costCents};
       save({...db,articles:edit?db.articles.map(row=>row.code===edit?item:row):[...db.articles,item]});
       edit=''; render(); notice('Artículo guardado.');
     }
