@@ -1,0 +1,93 @@
+name: Actualizar festivos de Andalucía
+
+on:
+  schedule:
+    - cron: '23 7 3 * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/festivos-andalucia.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: festivos-andalucia
+  cancel-in-progress: false
+
+jobs:
+  calendario:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      - name: Leer y validar el calendario oficial
+        run: |
+          python3 - <<'PY'
+          import json
+          import re
+          from datetime import date
+          from html.parser import HTMLParser
+          from pathlib import Path
+          from urllib.request import urlopen
+
+          source = ('https://www.juntadeandalucia.es/organismos/empleoempresaytrabajoautonomo/'
+                    'areas/relaciones-laborales/calendario-fiestas.html')
+          months = ('enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre').split()
+
+          class HolidayPage(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.tag = None
+                  self.text = ''
+                  self.regional = False
+                  self.year = None
+                  self.years = {}
+
+              def handle_starttag(self, tag, attrs):
+                  if tag == 'h2' or self.regional and tag in ('h3', 'li'):
+                      self.tag = tag
+                      self.text = ''
+
+              def handle_data(self, data):
+                  if self.tag:
+                      self.text += data
+
+              def handle_endtag(self, tag):
+                  if tag != self.tag:
+                      return
+                  text = ' '.join(self.text.split())
+                  self.tag = None
+                  if tag == 'h2':
+                      self.regional = text.casefold() == 'fiestas laborales'
+                  elif tag == 'h3':
+                      year = re.fullmatch(r'(?:año )?(20\d\d)', text, re.I)
+                      self.year = int(year[1]) if year and int(year[1]) >= 2027 else None
+                      if self.year is not None:
+                          self.years.setdefault(self.year, set())
+                  elif self.year is not None:
+                      day = re.match(r'^\s*[•*]?\s*(\d{1,2}) de ([a-z]+)\b', text.casefold())
+                      if day and day[2] in months:
+                          self.years[self.year].add(date(self.year, months.index(day[2]) + 1, int(day[1])).isoformat())
+
+          page = HolidayPage()
+          with urlopen(source, timeout=30) as response:
+              page.feed(response.read().decode(response.headers.get_content_charset() or 'utf-8'))
+          if not page.years or any(len(days) not in (12, 13) for days in page.years.values()):
+              raise ValueError(f'Calendario oficial incompleto: { {year: len(days) for year, days in page.years.items()} }')
+
+          target = Path('festivos-andalucia.json')
+          previous = json.loads(target.read_text(encoding='utf-8')) if target.exists() else {'years': {}}
+          years = previous['years'] | {str(year): sorted(days) for year, days in page.years.items()}
+          data = {'reviewed': date.today().strftime('%Y-%m'), 'years': years}
+          target.write_text(json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True) + '\n', encoding='utf-8')
+          print('Calendarios oficiales:', ', '.join(sorted(years)))
+          PY
+      - name: Guardar el calendario y el mes de revisión
+        run: |
+          git add festivos-andalucia.json
+          if git diff --cached --quiet; then exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Actualizar el calendario laboral de Andalucía'
+          git pull --rebase origin main
+          git push origin HEAD:main
