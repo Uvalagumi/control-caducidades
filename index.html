@@ -69,9 +69,11 @@ let statusFilter = '';
 let movementType = 'stock';
 let reportYear = Number(today.slice(0,4));
 let rankingYear = '';
+let purchaseDays = 7;
+let summerReduction = 20;
 let calendarMonth = today.slice(0,7);
 let selectedDay = today;
-const sections = {panel:'Panel',record:'Registrar',history:'Historial',articles:'Artículos',reports:'Informes',expiryRanking:'Unidades que caducan más',calendar:'Calendario',data:'Datos'};
+const sections = {panel:'Panel',record:'Registrar',history:'Historial',articles:'Artículos',reports:'Informes',expiryRanking:'Unidades que caducan más',purchases:'Qué comprar',calendar:'Calendario',data:'Datos'};
 const article = code => db.articles.find(item => item.code === code);
 const name = code => article(code)?.name || 'Código sin ficha';
 const units = row => row.boxes && !article(row.code)?.perBox ? null : row.boxes*(article(row.code)?.perBox || 0)+row.loose;
@@ -330,6 +332,113 @@ function calendar() {
     '<span></span>'.repeat(offset)+days+'</div></div>'+
     card('Caducidades del '+displayDate(selectedDay),stockTable(db.stock.filter(row=>row.expiry===selectedDay)));
 }
+function purchaseRows() {
+  const msPerDay = 86400000;
+  const planned = new Map();
+  for (let offset=0;offset<purchaseDays;offset++) {
+    const month = new Date(utc(today)+offset*msPerDay).getUTCMonth();
+    planned.set(month,(planned.get(month) ?? 0)+1);
+  }
+  const products = new Map();
+  function product(code) {
+    if (!products.has(code)) products.set(code,{code,replenished:0,expired:0,first:'',incomplete:false,monthly:new Map()});
+    return products.get(code);
+  }
+
+  function addToMonth(item,day,quantity) {
+    const month = day.slice(0,7);
+    item.monthly.set(month,(item.monthly.get(month) ?? 0)+quantity);
+  }
+
+  db.articles.forEach(item=>product(item.code));
+  for (const row of db.stock) {
+    if (row.recorded>today) continue;
+    const item = product(row.code);
+    const quantity = units(row);
+    item.incomplete ||= quantity===null;
+    item.replenished += quantity ?? 0;
+    addToMonth(item,row.recorded,quantity ?? 0);
+    if (quantity>0 && (!item.first || row.recorded<item.first)) item.first=row.recorded;
+  }
+  for (const row of db.losses) {
+    if (row.recorded>today || !validDate(row.expiry) || row.expiry>today) continue;
+    const item = product(row.code);
+    const quantity = units(row);
+    item.incomplete ||= quantity===null;
+    item.expired += quantity ?? 0;
+    addToMonth(item,row.expiry,-(quantity ?? 0));
+  }
+  return [...products.values()].map(item=>{
+    const sold = Math.max(0,item.replenished-item.expired);
+    const days = item.first ? (utc(today)-utc(item.first))/msPerDay+1 : 0;
+    if (item.incomplete || !days) return {...item,sold,days,quantity:null,basis:'—'};
+
+    const history = Array.from({length:12},()=>({days:0,sold:0}));
+    const start = new Date(utc(item.first));
+    if (start.getUTCDate()>1) start.setUTCMonth(start.getUTCMonth()+1,1);
+    const currentMonth = today.slice(0,7);
+    for (let month=iso(start).slice(0,7);month<currentMonth;month=iso(start).slice(0,7)) {
+      const bucket = history[start.getUTCMonth()];
+      const startTime = start.getTime();
+      start.setUTCMonth(start.getUTCMonth()+1);
+      bucket.days += Math.round((start.getTime()-startTime)/msPerDay);
+      bucket.sold += item.monthly.get(month) ?? 0;
+    }
+
+    const bread = /\b(?:pan|burger|hot dog|brioch\w*|integral|centeno|cereales|rebanad\w*)\b|[cs]\s*\/\s*c\b/i.test(name(item.code));
+    const basis = new Set();
+    let expected = 0;
+    for (const [month,coverDays] of planned) {
+      const past = history[month];
+      if (past.days) {
+        expected += Math.max(0,past.sold)/past.days*coverDays;
+        basis.add('Histórico del mes');
+      } else if (bread && summerReduction && month>=5 && month<=7) {
+        expected += sold/days*(1-summerReduction/100)*coverDays;
+        basis.add('Verano −'+summerReduction+' %');
+      } else {
+        expected += sold/days*coverDays;
+        basis.add('Media general');
+      }
+    }
+    const quantity = sold ? Math.ceil(expected-1e-9) : 0;
+    return {...item,sold,days,quantity,basis:[...basis].join(' · ')};
+  }).sort((a,b)=>
+    (b.quantity ?? -1)-(a.quantity ?? -1) || name(a.code).localeCompare(name(b.code),'es') ||
+    a.code.localeCompare(b.code,'es',{numeric:true}));
+}
+
+function purchaseLabel(quantity,perBox) {
+  if (quantity===null) return '—';
+  if (!quantity || !perBox || quantity<perBox) return format(quantity)+' uds.';
+  const boxes = Math.floor(quantity/perBox);
+  const loose = quantity%perBox;
+  return format(boxes)+(boxes===1?' caja':' cajas')+(loose?' + '+format(loose)+' uds.':'')+
+    ' ('+format(quantity)+' uds.)';
+}
+
+function purchases() {
+  const dayOptions = field('Días que quieres cubrir','purchaseDays',purchaseDays,
+    'id="purchaseDays" type="number" min="1" max="90" step="1" required');
+  const reduction = field('Reducir el pan en verano (%)','summerReduction',summerReduction,
+    'id="summerReduction" type="number" min="0" max="100" step="1" required');
+  const percent = new Intl.NumberFormat('es-ES',{style:'percent',maximumFractionDigits:1});
+  return '<h2>Qué comprar</h2>'+
+    card('Compra recomendada','<div class="toolbar">'+dayOptions+reduction+'</div>'+
+    '<p>Cada unidad repuesta que no esté registrada como caducada cuenta como vendida.</p>'+
+    '<p class="muted">Se usa el ritmo de ventas de los meses equivalentes que ya estén completos. Si faltan datos del mes, se usa la media general del artículo y se aplica la reducción al pan de junio a agosto. El pedido se redondea al alza a la unidad.</p>'+
+    table(['Código','Artículo','Pedir','Repuestas','Caducadas','Vendidas','% caducadas','Días de historial','Base del pedido','Estado'],purchaseRows().map(row=>{
+      const status = row.incomplete ? 'Faltan uds/caja' : !row.days ? 'Sin reposiciones' :
+        row.expired>row.replenished ? 'Más caducadas que repuestas · revisar' :
+        !row.quantity ? 'No pedir' : row.days<7 ? 'Historial corto' : 'Pedir';
+      const waste = !row.incomplete && row.replenished ? percent.format(row.expired/row.replenished) : '—';
+      return [...cells([row.code,name(row.code)]),
+        '<strong>'+safe(purchaseLabel(row.quantity,article(row.code)?.perBox))+'</strong>',
+        ...cells([format(row.replenished),format(row.expired),row.incomplete?'—':format(row.sold),
+          waste,row.days||'—',row.basis,status])];
+    }),'Todavía no hay artículos ni movimientos registrados.'));
+}
+
 function dataPage() {
   return '<h2>Datos y copias</h2><div class="card"><p>Tus registros se guardan en este navegador. Para llevarlos a otro dispositivo, descarga una copia y ábrela allí.</p>'+
     '<div class="actions">'+action('Descargar copia JSON','data-backup','primary')+'</div><div class="aside">'+
@@ -347,7 +456,7 @@ function render() {
   $('nav').innerHTML = Object.entries(sections).map(([id,label])=>
     action(label,'data-go="'+id+'"'+(section===id?' aria-current="page"':''))
   ).join('');
-  const views = {panel,record,history,articles,reports,expiryRanking,calendar,data:dataPage};
+  const views = {panel,record,history,articles,reports,expiryRanking,purchases,calendar,data:dataPage};
   $('#screen').innerHTML = views[section]();
   if (section==='record') showCalculation();
   if (section==='history') showHistory();
@@ -494,6 +603,12 @@ document.addEventListener('keydown',event=>{
 });
 document.addEventListener('change',async event=>{
   const input=event.target;
+  if((input.id==='purchaseDays'||input.id==='summerReduction') && input.checkValidity()) {
+    if (input.id==='purchaseDays') purchaseDays=Number(input.value);
+    else summerReduction=Number(input.value);
+    $('#screen').innerHTML=purchases();
+    $('#'+input.id).focus();
+  }
   if(input.id==='statusFilter') { statusFilter=input.value;showHistory(); }
   if(input.id==='rankingYear') {
     rankingYear=input.value;
