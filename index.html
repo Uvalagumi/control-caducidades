@@ -6,31 +6,237 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Sercodi-Control de Reposición y Caducidades</title>
 <style>
-:root{color-scheme:light;--bg:#eff8fb;--ink:#102f40;--muted:#496577;--line:#d5e6ee;--accent:#006482;--paper:#fff;--red:#952a32;--amber:#79520b}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}header{background:#06475e;color:#fff;padding:30px 0 0}.wrap{width:min(1120px,calc(100% - 32px));margin:auto}.eyebrow{font-size:.77rem;letter-spacing:.15em;text-transform:uppercase;color:#b9dfcd;font-weight:700}h1{font-size:clamp(1.75rem,4.1vw,3.2rem);letter-spacing:-.06em;line-height:1.04;margin:12px 0 9px}header p{margin:0 0 22px;color:#d3f0f8}nav{display:flex;gap:6px;overflow:auto}button,input,select,textarea{font:inherit}textarea{width:100%;min-height:110px;padding:8px;border:1px solid #a6c4d2;border-radius:7px}nav button{white-space:nowrap;background:transparent;color:#e0f6fc;border:0;border-radius:8px 8px 0 0;padding:12px 15px}nav button[aria-current]{background:var(--bg);color:var(--ink)}main{padding:27px 0 45px}h2,h3{line-height:1.15;margin:0 0 15px;letter-spacing:-.025em}h2{font-size:1.63rem}h3{font-size:1.13rem}p{margin:0 0 14px}.muted,small{color:var(--muted)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:13px;margin:0 0 19px}.card{background:var(--paper);border:1px solid var(--line);border-radius:15px;padding:17px;margin-bottom:16px}.grid .card{margin:0}.metric strong{display:block;font-size:2rem;color:var(--accent);line-height:1.2}.metric span{font-size:.9rem;color:var(--muted)}.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:end;margin-bottom:15px}label{display:grid;gap:5px;font-weight:600}label small{font-weight:400}input,select{min-width:0;width:100%;padding:9px 10px;border:1px solid #a6c4d2;border-radius:7px;background:white;color:var(--ink)}button{cursor:pointer;border:1px solid #add0dd;background:#fff;color:var(--accent);border-radius:8px;padding:9px 13px;font-weight:650}button.primary{background:var(--accent);border-color:var(--accent);color:white}button:hover{filter:brightness(.94)}:focus-visible{outline:3px solid #b47517;outline-offset:2px}.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;font-size:.93rem}th,td{padding:9px 10px;border-bottom:1px solid var(--line);white-space:nowrap}th{background:#e5f4f9}td button{padding:3px 8px}.pill{display:inline-block;border-radius:20px;padding:2px 9px;background:#e6f0e9;color:#214e38;font-weight:650;font-size:.82rem}.late{background:#fae3e3;color:var(--red)}.soon{background:#fff1cf;color:var(--amber)}.missing{background:#e8edeb;color:#45574f}.notice{padding:9px 12px;border-radius:8px;background:#e4efe6;margin:0 0 15px}.notice:empty{display:none}.notice.error{background:#fae3e3;color:var(--red)}form{max-width:780px}.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}.calendar span{padding:4px 1px}.calendar button{padding:5px 0;min-width:0}.calendar button.has{background:#fff1cf;color:var(--amber)}.calendar button.today{outline:2px solid var(--accent);outline-offset:-2px}.calendar button[aria-pressed=true]{background:var(--accent);color:white}.bar{height:8px;background:#e2edf2;border-radius:5px;min-width:100px}.bar i{display:block;height:100%;background:#167792;border-radius:5px}.actions{display:flex;gap:8px;flex-wrap:wrap}.aside{margin-top:12px}@media(max-width:560px){.wrap{width:calc(100% - 22px)}.card{padding:12px}nav button{padding:10px}th,td{padding:8px}}
-
-header{background:linear-gradient(112deg,#06475e,#087c98);border-top:5px solid #61d0e7}
-.eyebrow{display:none}
-#calculation{min-height:70px;padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:#eff8fb;color:var(--ink);overflow-wrap:anywhere}
-#calculation strong{display:block;font-size:clamp(1.15rem,3vw,1.42rem);line-height:1.25}
-#calculation span{display:block;font-size:.88rem;margin-top:3px}
-#calculation.saved{background:#e5f6e9;border-color:#70b487;color:#164b2b;animation:saved-pulse .48s ease-in-out 2}
-@keyframes saved-pulse{50%{background:#a9e8ba;border-color:#39955e}}
-@media(prefers-reduced-motion:reduce){#calculation.saved{animation:none}}
-.chart-legend{display:flex;flex-wrap:wrap;gap:7px 18px;font-size:.86rem;color:var(--muted);margin-bottom:13px}
-.chart-legend span{display:inline-flex;align-items:center;gap:6px}
-.chart-legend i{width:12px;height:12px;border-radius:3px}
-.chart{display:flex;gap:12px;overflow:auto;padding:0 2px 6px}
-.chart-group{flex:1 0 56px;display:grid;grid-template-rows:150px auto;gap:4px;text-align:center;min-width:0}
-.chart-pair{display:flex;align-items:end;justify-content:center;gap:5px;border-bottom:1px solid #a6c4d2;background:repeating-linear-gradient(to top,transparent 0 calc(25% - 1px),#e2edf2 calc(25% - 1px) 25%)}
-.chart-bar{width:clamp(12px,23%,24px);min-height:0;border-radius:4px 4px 0 0}
-.chart-sales{background:#087c98}.chart-losses{background:#b55831}
-.chart-label{font-size:.77rem;font-weight:650}.chart-values{font-size:.75rem;color:var(--muted);white-space:nowrap}
-.chart-note{font-size:.85rem;color:var(--muted)}
-td time{font-variant-numeric:tabular-nums}
+:root {
+  color-scheme: light;
+  --bg: #f7f5ef;
+  --paper: #fffefa;
+  --ink: #252239;
+  --muted: #625e73;
+  --line: #e6e0d8;
+  --accent: #51338a;
+  --accent-soft: #eee7fa;
+  --gold: #ffd675;
+  --heading: #242033;
+  --red: #922f41;
+  --amber: #7a4d10;
+  --shadow: 0 2px 6px #28223b08, 0 12px 30px #28223b07;
+  font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); }
+.wrap { width: min(1120px, calc(100% - 48px)); margin-inline: auto; }
+header {
+  background: radial-gradient(ellipse at 86% 0, #6e4989, transparent 56%), linear-gradient(125deg,#211f38,#35274d);
+  border-bottom: 4px solid var(--gold);
+  color: #fff;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 119px;
+  padding-block: 18px;
+}
+.brand-mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 50px;
+  aspect-ratio: 1;
+  border-radius: 17px 17px 17px 5px;
+  background: var(--gold);
+  color: #2f2443;
+  font-size: 1.8rem;
+  font-weight: 850;
+  line-height: 1;
+}
+h1 { margin: 0 0 2px; font-size: clamp(1.7rem, 3.5vw, 2.45rem); line-height: 1; letter-spacing: -.055em; }
+.brand p { margin: 5px 0 0; color: #eadff2; font-size: .88rem; }
+#today {
+  margin: 0 0 0 auto;
+  padding: 8px 13px;
+  border: 1px solid #ffffff3d;
+  border-radius: 10px;
+  color: #fff0c4;
+  text-align: center;
+  text-transform: capitalize;
+}
+nav { display: flex; flex-wrap: wrap; gap: 5px; padding: 0 0 12px; }
+nav button {
+  padding: 8px 13px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #f5eafa;
+  white-space: nowrap;
+}
+nav button:hover { background: #ffffff19; color: white; }
+nav button[aria-current] { background: var(--gold); border-color: var(--gold); color: #282034; }
+main { padding-block: clamp(24px, 4vw, 43px) 55px; }
+h2, h3 { margin: 0 0 16px; color: var(--heading); line-height: 1.13; }
+h2 { font-size: clamp(1.85rem, 4vw, 2.65rem); letter-spacing: -.055em; margin-bottom: 23px; }
+h3 { font-size: 1.17rem; letter-spacing: -.025em; }
+p { margin: 0 0 14px; }
+.muted, small { color: var(--muted); }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  gap: 15px;
+  margin-bottom: 19px;
+}
+.card {
+  padding: clamp(15px, 2.35vw, 26px);
+  margin-bottom: 17px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow);
+}
+.grid .card { margin: 0; }
+.metric {
+  background: linear-gradient(125deg,#fffefa 25%,#eee7fa);
+  border-left: 4px solid #8257bd;
+}
+.metric:nth-child(2) { border-left-color: #3c987e; background: linear-gradient(125deg,#fffefa 25%,#e0f2e8); }
+.metric:nth-child(3) { border-left-color: #ce942d; background: linear-gradient(125deg,#fffefa 25%,#fff0cb); }
+.metric:nth-child(4) { border-left-color: #c5778c; background: linear-gradient(125deg,#fffefa 25%,#f8e5eb); }
+.metric strong { display: block; color: var(--heading); font-size: 2rem; line-height: 1.05; letter-spacing: -.05em; }
+.metric span { display: block; margin-top: 6px; color: var(--muted); font-size: .89rem; }
+.toolbar, .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.toolbar { align-items: end; margin-bottom: 15px; }
+.aside { margin-top: 12px; }
+.dashboard-actions { margin-bottom: 20px; }
+form { max-width: 780px; }
+label { display: grid; gap: 6px; font-weight: 650; }
+label small { font-weight: 400; }
+button, input, select, textarea { font: inherit; }
+input, select, textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid #c9c1d3;
+  border-radius: 9px;
+  background: white;
+  color: var(--ink);
+}
+textarea { min-height: 110px; }
+input::file-selector-button {
+  margin-right: 9px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: inherit;
+  font-size: .85rem;
+  cursor: pointer;
+}
+button {
+  padding: 8px 12px;
+  border: 1px solid #d5c8e8;
+  border-radius: 9px;
+  background: #fff;
+  color: var(--accent);
+  font-size: .92rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+button:hover { background: var(--accent-soft); }
+button.primary, .setup-options button[aria-pressed=true], .calendar button[aria-pressed=true] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: white;
+}
+button.primary:hover { background: #40266f; }
+:focus-visible { outline: 3px solid #ac670d; outline-offset: 3px; }
+header :focus-visible { outline-color: #ffda7c; }
+.tablewrap { overflow: auto; border: 1px solid var(--line); border-radius: 12px; }
+table { width: 100%; border-collapse: collapse; text-align: left; font-size: .93rem; }
+th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { background: #ece5f5; color: #3c2a56; text-align: inherit; }
+tbody tr:nth-child(even) { background: #faf8f3; }
+tbody tr:hover { background: #f4edf9; }
+tbody tr:last-child td { border-bottom: 0; }
+td button { padding: 4px 8px; }
+td time { font-variant-numeric: tabular-nums; }
+.pill { display: inline-block; padding: 2px 9px; border-radius: 20px; background: #dff2e7; color: #215846; font-size: .82rem; font-weight: 700; }
+.late { background: #f9e3ea; color: var(--red); }
+.soon { background: #fff0cb; color: var(--amber); }
+.missing { background: #eee9f2; color: #534760; }
+.notice { padding: 9px 12px; margin: 0 0 15px; border-radius: 9px; background: #dff2e7; }
+.notice:empty { display: none; }
+.notice.error { background: #f9e3ea; color: var(--red); }
+.calendar { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 5px; text-align: center; }
+.calendar span { padding: 4px 1px; color: var(--muted); font-weight: 650; }
+.calendar button { min-width: 0; padding: 9px 0; }
+.calendar button.has:not([aria-pressed=true]) { background: #fff0cb; color: var(--amber); }
+.calendar button.today { outline: 2px solid var(--accent); outline-offset: -2px; }
+.bar { min-width: 80px; height: 8px; overflow: hidden; border-radius: 8px; background: #efe7f6; }
+.bar i { display: block; height: 100%; border-radius: inherit; background: #7751a8; }
+#calculation { min-height: 70px; padding: 10px 14px; border: 1px solid #d5c8e8; border-radius: 9px; background: #f2ecfa; overflow-wrap: anywhere; }
+#calculation strong { display: block; font-size: 1.3rem; line-height: 1.25; }
+#calculation span { display: block; margin-top: 3px; font-size: .88rem; }
+#calculation.saved { background: #e5f6e9; border-color: #70b487; color: #164b2b; animation: saved-pulse .48s ease-in-out 2; }
+@keyframes saved-pulse { 50% { background: #a9e8ba; border-color: #39955e; } }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 7px 18px; margin-bottom: 13px; font-size: .86rem; color: var(--muted); }
+.chart-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.chart-legend i { width: 12px; height: 12px; border-radius: 3px; }
+.chart { display: flex; gap: 12px; overflow: auto; padding: 0 2px 6px; }
+.chart-group { flex: 1 0 56px; display: grid; grid-template-rows: 150px auto; gap: 4px; min-width: 0; text-align: center; }
+.chart-pair {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  gap: 5px;
+  border-bottom: 1px solid var(--line);
+  background: repeating-linear-gradient(to top,transparent 0 calc(25% - 1px),#eee7ed calc(25% - 1px) 25%);
+}
+.chart-bar { width: clamp(12px,23%,24px); min-height: 0; border-radius: 4px 4px 0 0; }
+.chart-sales { background: #6540a0; }
+.chart-losses { background: #b65b34; }
+.chart-label { font-size: .77rem; font-weight: 700; }
+.chart-values, .chart-note { color: var(--muted); font-size: .8rem; }
+.chart-values { white-space: nowrap; }
+.setup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 17px 28px;
+  background: linear-gradient(120deg,#fffefa 30%,#f7eefc);
+}
+.setup label { max-width: 13rem; }
+.setup fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
+.setup legend { padding: 0; margin-bottom: 6px; font-weight: 650; }
+.setup-options { display: flex; flex-wrap: wrap; gap: 6px; }
+.setup-options button { min-height: 40px; }
+.setup small { display: block; margin-top: 5px; }
+.order-list th:last-child, .order-list td:last-child { text-align: right; }
+.order-list td { white-space: normal; }
+.order-list td:last-child { width: 30%; }
+.order-list strong { color: var(--accent); font-size: 1.18rem; font-variant-numeric: tabular-nums; }
+.order-list .unavailable { color: var(--muted); }
+summary { color: var(--accent); cursor: pointer; font-weight: 700; }
+@media (max-width: 620px) {
+  .wrap { width: calc(100% - 24px); }
+  .brand { display: grid; grid-template-columns: 39px minmax(0,1fr); min-height: 0; gap: 8px 12px; padding-block: 17px; }
+  .brand-mark { width: 39px; border-radius: 12px 12px 12px 4px; font-size: 1.4rem; }
+  #today { grid-column: 2; justify-self: start; margin: 0; padding: 0; border: 0; font-size: .8rem; text-align: left; }
+  nav { gap: 3px; }
+  nav button { padding: 6px 8px; font-size: .81rem; }
+  th, td { padding: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { #calculation.saved { animation: none; } }
 </style>
 </head>
 <body>
-<header><div class="wrap"><h1>Sercodi-Control de Reposición y Caducidades</h1><p id="today"></p><nav aria-label="Secciones"></nav></div></header>
+<header>
+  <div class="wrap">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">S</span>
+      <div><h1>Sercodi</h1><p>Control de reposición y caducidades</p></div>
+      <p id="today"></p>
+    </div>
+    <nav aria-label="Secciones"></nav>
+  </div>
+</header>
 <main class="wrap"><p id="notice" class="notice" role="status" aria-live="polite"></p><section id="screen"></section></main>
 <script>
 'use strict';
@@ -70,10 +276,18 @@ let movementType = 'stock';
 let reportYear = Number(today.slice(0,4));
 let rankingYear = '';
 let purchaseDays = 7;
+const summerOptions = [0,10,20,30,40];
+const summerKey = 'control-caducidades-summer-reduction';
 let summerReduction = 20;
+try {
+  const savedReduction = localStorage.getItem(summerKey);
+  if (savedReduction!==null && summerOptions.includes(Number(savedReduction))) summerReduction=Number(savedReduction);
+} catch {
+  // The selected option remains usable for the current session.
+}
 let calendarMonth = today.slice(0,7);
 let selectedDay = today;
-const sections = {panel:'Panel',record:'Registrar',history:'Historial',articles:'Artículos',reports:'Informes',expiryRanking:'Unidades que caducan más',purchases:'Qué comprar',calendar:'Calendario',data:'Datos'};
+const sections = {panel:'Panel',purchases:'Qué comprar',record:'Registrar',history:'Historial',articles:'Artículos',reports:'Informes',expiryRanking:'Unidades que caducan más',calendar:'Calendario',data:'Datos'};
 const article = code => db.articles.find(item => item.code === code);
 const name = code => article(code)?.name || 'Código sin ficha';
 const units = row => row.boxes && !article(row.code)?.perBox ? null : row.boxes*(article(row.code)?.perBox || 0)+row.loose;
@@ -135,9 +349,9 @@ function panel() {
   const monthLosses = db.losses.filter(row=>confirmed(row)&&row.expiry.slice(0,7)===today.slice(0,7));
   return '<h2>Panel de control</h2><div class="grid">'+metric('Registros de reposición hoy',entries.length)+
     metric('Unidades repuestas hoy',sum(entries.map(units)))+metric('Alertas a 7 días',alerts.length)+
-    metric('Unidades caducadas este mes',sum(monthLosses.map(units)))+'</div><div class="actions aside">'+
+    metric('Unidades caducadas este mes',sum(monthLosses.map(units)))+'</div><div class="actions dashboard-actions">'+
     action('Registrar reposición','data-go="record" data-kind="stock"','primary')+
-    action('Registrar caducados','data-go="record" data-kind="losses"')+'</div><br>'+
+    action('Registrar caducados','data-go="record" data-kind="losses"')+'</div>'+
     card('Próximas caducidades',stockTable(alerts.slice(0,15)))+
     card('Ventas estimadas','<p><strong>'+format(sum(salesRows().map(row=>row.estimated)))+' uds.</strong></p><p class="muted">Reposición menos caducados registrados. Puede incluir existencias sin vender.</p>');
 }
@@ -371,7 +585,7 @@ function purchaseRows() {
   return [...products.values()].map(item=>{
     const sold = Math.max(0,item.replenished-item.expired);
     const days = item.first ? (utc(today)-utc(item.first))/msPerDay+1 : 0;
-    if (item.incomplete || !days) return {...item,sold,days,quantity:null,basis:'—'};
+    if (item.incomplete || !days) return {code:item.code,quantity:null,incomplete:item.incomplete};
 
     const history = Array.from({length:12},()=>({days:0,sold:0}));
     const start = new Date(utc(item.first));
@@ -386,57 +600,40 @@ function purchaseRows() {
     }
 
     const bread = /\b(?:pan|burger|hot dog|brioch\w*|integral|centeno|cereales|rebanad\w*)\b|[cs]\s*\/\s*c\b/i.test(name(item.code));
-    const basis = new Set();
     let expected = 0;
     for (const [month,coverDays] of planned) {
       const past = history[month];
-      if (past.days) {
-        expected += Math.max(0,past.sold)/past.days*coverDays;
-        basis.add('Histórico del mes');
-      } else if (bread && summerReduction && month>=5 && month<=7) {
-        expected += sold/days*(1-summerReduction/100)*coverDays;
-        basis.add('Verano −'+summerReduction+' %');
-      } else {
-        expected += sold/days*coverDays;
-        basis.add('Media general');
-      }
+      const daily = past.days ? Math.max(0,past.sold)/past.days : sold/days;
+      const multiplier = bread && month>=5 && month<=7 ? 1-summerReduction/100 : 1;
+      expected += daily*multiplier*coverDays;
     }
     const quantity = sold ? Math.ceil(expected-1e-9) : 0;
-    return {...item,sold,days,quantity,basis:[...basis].join(' · ')};
+    return {code:item.code,quantity,incomplete:false};
   }).sort((a,b)=>
     (b.quantity ?? -1)-(a.quantity ?? -1) || name(a.code).localeCompare(name(b.code),'es') ||
     a.code.localeCompare(b.code,'es',{numeric:true}));
 }
 
-function purchaseLabel(quantity,perBox) {
-  if (quantity===null) return '—';
-  if (!quantity || !perBox || quantity<perBox) return format(quantity)+' uds.';
-  const boxes = Math.floor(quantity/perBox);
-  const loose = quantity%perBox;
-  return format(boxes)+(boxes===1?' caja':' cajas')+(loose?' + '+format(loose)+' uds.':'')+
-    ' ('+format(quantity)+' uds.)';
+function purchaseList() {
+  return table(['Producto','Unidades a comprar'],purchaseRows().map(row=>{
+    const product = safe(name(row.code))+' <small>'+safe(row.code)+'</small>';
+    const missing = row.incomplete ? 'Faltan unidades por caja' : 'Sin reposiciones';
+    const result = row.quantity===null ?
+      '<span class="unavailable" title="'+safe(missing)+'" aria-label="'+safe(missing)+'">—</span>' :
+      '<strong>'+format(row.quantity)+'</strong>';
+    return [product,result];
+  }),'Todavía no hay artículos ni movimientos registrados.');
 }
 
 function purchases() {
-  const dayOptions = field('Días que quieres cubrir','purchaseDays',purchaseDays,
+  const days = field('Días que quieres cubrir','purchaseDays',purchaseDays,
     'id="purchaseDays" type="number" min="1" max="90" step="1" required');
-  const reduction = field('Reducir el pan en verano (%)','summerReduction',summerReduction,
-    'id="summerReduction" type="number" min="0" max="100" step="1" required');
-  const percent = new Intl.NumberFormat('es-ES',{style:'percent',maximumFractionDigits:1});
-  return '<h2>Qué comprar</h2>'+
-    card('Compra recomendada','<div class="toolbar">'+dayOptions+reduction+'</div>'+
-    '<p>Cada unidad repuesta que no esté registrada como caducada cuenta como vendida.</p>'+
-    '<p class="muted">Se usa el ritmo de ventas de los meses equivalentes que ya estén completos. Si faltan datos del mes, se usa la media general del artículo y se aplica la reducción al pan de junio a agosto. El pedido se redondea al alza a la unidad.</p>'+
-    table(['Código','Artículo','Pedir','Repuestas','Caducadas','Vendidas','% caducadas','Días de historial','Base del pedido','Estado'],purchaseRows().map(row=>{
-      const status = row.incomplete ? 'Faltan uds/caja' : !row.days ? 'Sin reposiciones' :
-        row.expired>row.replenished ? 'Más caducadas que repuestas · revisar' :
-        !row.quantity ? 'No pedir' : row.days<7 ? 'Historial corto' : 'Pedir';
-      const waste = !row.incomplete && row.replenished ? percent.format(row.expired/row.replenished) : '—';
-      return [...cells([row.code,name(row.code)]),
-        '<strong>'+safe(purchaseLabel(row.quantity,article(row.code)?.perBox))+'</strong>',
-        ...cells([format(row.replenished),format(row.expired),row.incomplete?'—':format(row.sold),
-          waste,row.days||'—',row.basis,status])];
-    }),'Todavía no hay artículos ni movimientos registrados.'));
+  const buttons = summerOptions.map(percent=>action(percent ? '−'+percent+' %' : 'Sin reducción',
+    'data-summer="'+percent+'" aria-pressed="'+(percent===summerReduction)+'"')).join('');
+  return '<h2>Qué comprar</h2><section class="card setup" aria-label="Ajustes del pedido">'+days+
+    '<fieldset><legend>Reducir la compra de pan en verano</legend><div class="setup-options" id="summer-options">'+
+    buttons+'</div><small>Se aplica a los pedidos de junio a agosto.</small></fieldset></section>'+
+    '<section class="card order-list" id="purchase-list" aria-label="Unidades recomendadas">'+purchaseList()+'</section>';
 }
 
 function dataPage() {
@@ -558,6 +755,20 @@ document.addEventListener('click',event=>{
   const button=event.target.closest('button');
   if(!button) return;
   const d=button.dataset;
+  if('summer' in d) {
+    const reduction = Number(d.summer);
+    if (!summerOptions.includes(reduction) || reduction===summerReduction) return;
+    summerReduction=reduction;
+    try {
+      localStorage.setItem(summerKey,String(reduction));
+    } catch {
+      // The control still applies the selection for the current session.
+    }
+    $('#summer-options').querySelector('[aria-pressed="true"]').setAttribute('aria-pressed','false');
+    button.setAttribute('aria-pressed','true');
+    $('#purchase-list').innerHTML=purchaseList();
+    return;
+  }
   if(d.go||d.kind||d.edit||d.day) {
     notice();
     if(d.go) { section=d.go; edit=''; }
@@ -603,11 +814,9 @@ document.addEventListener('keydown',event=>{
 });
 document.addEventListener('change',async event=>{
   const input=event.target;
-  if((input.id==='purchaseDays'||input.id==='summerReduction') && input.checkValidity()) {
-    if (input.id==='purchaseDays') purchaseDays=Number(input.value);
-    else summerReduction=Number(input.value);
-    $('#screen').innerHTML=purchases();
-    $('#'+input.id).focus();
+  if(input.id==='purchaseDays' && input.checkValidity()) {
+    purchaseDays=Number(input.value);
+    $('#purchase-list').innerHTML=purchaseList();
   }
   if(input.id==='statusFilter') { statusFilter=input.value;showHistory(); }
   if(input.id==='rankingYear') {
