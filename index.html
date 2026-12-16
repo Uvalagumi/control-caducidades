@@ -615,12 +615,14 @@ function purchaseRows() {
 }
 
 function purchaseList() {
-  return table(['Producto','Unidades a comprar'],purchaseRows().map(row=>{
+  return table(['Producto','Cajas a comprar'],purchaseRows().map(row=>{
     const product = safe(name(row.code))+' <small>'+safe(row.code)+'</small>';
-    const missing = row.incomplete ? 'Faltan unidades por caja' : 'Sin reposiciones';
-    const result = row.quantity===null ?
+    const perBox = article(row.code)?.perBox;
+    const boxes = row.quantity===0 ? 0 : row.quantity!==null && perBox ? Math.ceil(row.quantity/perBox) : null;
+    const missing = row.incomplete || row.quantity!==null ? 'Faltan unidades por caja' : 'Sin reposiciones';
+    const result = boxes===null ?
       '<span class="unavailable" title="'+safe(missing)+'" aria-label="'+safe(missing)+'">—</span>' :
-      '<strong>'+format(row.quantity)+'</strong>';
+      '<strong>'+format(boxes)+'</strong>';
     return [product,result];
   }),'Todavía no hay artículos ni movimientos registrados.');
 }
